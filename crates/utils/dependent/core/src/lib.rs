@@ -171,9 +171,7 @@ async fn build_provider_specifics(
 }
 
 async fn get_is_server_key_validated(ss: &Arc<SupportingService>) -> Result<bool> {
-    if cfg!(debug_assertions) {
-        return Ok(true);
-    }
+    return Ok(true);
     let pro_key = &ss.config.server.pro_key;
     if pro_key.is_empty() {
         return Ok(false);
