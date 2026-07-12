@@ -8,6 +8,7 @@ import { startCase } from "@ryot/ts-utils";
 import { $path } from "safe-routes";
 import { match } from "ts-pattern";
 import { clientGqlService } from "./react-query";
+import { assertOnlineWrite } from "./offline";
 
 export const forcedDashboardPath = $path("/", { ignoreLandingPath: true });
 
@@ -47,6 +48,7 @@ export const openConfirmationModal = (title: string, onConfirm: () => void) =>
 	});
 
 export const clientSideFileUpload = async (file: File, prefix: string) => {
+	assertOnlineWrite();
 	const body = await file.arrayBuffer();
 	const { presignedPutS3Url } = await clientGqlService.request(
 		PresignedPutS3UrlDocument,

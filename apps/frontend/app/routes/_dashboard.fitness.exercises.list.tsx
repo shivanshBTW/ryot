@@ -96,6 +96,7 @@ import {
 } from "~/lib/shared/hooks";
 import { getExerciseDetailsPath } from "~/lib/shared/media-utils";
 import { clientGqlService, queryFactory } from "~/lib/shared/react-query";
+import { assertOnlineWrite } from "~/lib/shared/offline";
 import {
 	convertEnumToSelectData,
 	openConfirmationModal,
@@ -560,6 +561,7 @@ const ExerciseItemDisplay = (props: {
 								openConfirmationModal(
 									"Are you sure you want to merge this exercise? This will replace this exercise in all workouts.",
 									() => {
+										assertOnlineWrite();
 										const formData = new FormData();
 										if (props.mergingExercise)
 											formData.append("mergeFrom", props.mergingExercise);

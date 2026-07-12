@@ -4,6 +4,7 @@ import {
 } from "@lukemorales/query-key-factory";
 import {
 	type CollectionContentsInput,
+	CollectionContentsDocument,
 	type CollectionRecommendationsInput,
 	type EntityLot,
 	type EntityTranslationVariant,
@@ -35,9 +36,16 @@ import { GraphQLClient } from "graphql-request";
 import Cookies from "js-cookie";
 import { applicationBaseUrl, FRONTEND_AUTH_COOKIE_NAME } from "./constants";
 import { getMetadataDetails } from "./media-utils";
+import { assertOnlineWrite } from "./offline";
 
 export const queryClient = new QueryClient({
-	defaultOptions: { queries: { placeholderData: (prev: unknown) => prev } },
+	defaultOptions: {
+		mutations: { networkMode: "always" },
+		queries: {
+			gcTime: Infinity,
+			placeholderData: (prev: unknown) => prev,
+		},
+	},
 });
 
 export const clientGqlService = new GraphQLClient(
@@ -46,6 +54,12 @@ export const clientGqlService = new GraphQLClient(
 		headers: () => {
 			const data = Cookies.get(FRONTEND_AUTH_COOKIE_NAME);
 			return { authorization: data ? `Bearer ${data}` : "" };
+		},
+		requestMiddleware: (request) => {
+			if (typeof request.body !== "string") return request;
+			const body = JSON.parse(request.body) as { query?: string };
+			if (body.query?.trimStart().startsWith("mutation")) assertOnlineWrite();
+			return request;
 		},
 	},
 );
@@ -198,6 +212,15 @@ export const getMetadataDetailsQuery = (metadataId?: string) =>
 	queryOptions({
 		queryKey: queryFactory.media.metadataDetails(metadataId).queryKey,
 		queryFn: metadataId ? () => getMetadataDetails(metadataId) : skipToken,
+	});
+
+export const getCollectionContentsQuery = (input: CollectionContentsInput) =>
+	queryOptions({
+		queryKey: queryFactory.collections.collectionContents(input).queryKey,
+		queryFn: () =>
+			clientGqlService
+				.request(CollectionContentsDocument, { input })
+				.then((data) => data.collectionContents),
 	});
 
 export const getUserMetadataDetailsQuery = (metadataId?: string) =>

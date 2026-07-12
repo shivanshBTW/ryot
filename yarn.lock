@@ -6993,6 +6993,7 @@ __metadata:
     "@tabler/icons-react": "npm:3.36.1"
     "@tanstack/react-query": "npm:5.90.21"
     "@tanstack/react-query-devtools": "npm:5.91.3"
+    "@tanstack/react-query-persist-client": "npm:5.90.21"
     "@types/cookie": "npm:1.0.0"
     "@types/crypto-js": "npm:4.2.2"
     "@types/howler": "npm:2.2.12"
@@ -7013,6 +7014,7 @@ __metadata:
     howler: "npm:2.2.4"
     html2canvas: "npm:1.4.1"
     humanize-duration-ts: "npm:2.1.1"
+    idb-keyval: "npm:6.2.2"
     immer: "npm:11.1.4"
     isbot: "npm:5.1.35"
     jotai: "npm:2.17.1"
@@ -7042,6 +7044,11 @@ __metadata:
     vite: "npm:7.3.1"
     vite-plugin-pwa: "npm:1.2.0"
     vite-tsconfig-paths: "npm:6.1.1"
+    workbox-cacheable-response: "npm:7.4.0"
+    workbox-expiration: "npm:7.4.0"
+    workbox-precaching: "npm:7.4.0"
+    workbox-routing: "npm:7.4.0"
+    workbox-strategies: "npm:7.4.0"
     zod: "npm:4.3.6"
   languageName: unknown
   linkType: soft
@@ -8117,6 +8124,13 @@ __metadata:
   languageName: node
   linkType: hard
 
+"@tanstack/query-core@npm:5.90.19":
+  version: 5.90.19
+  resolution: "@tanstack/query-core@npm:5.90.19"
+  checksum: 10/04fa0ad7dd4a3b63bf1b74dca8e61f4fd03657c76b960792da48032942ed69571e2dbc904ec3cf156a99659a6a6b53842edeaafdb3791c30431e11d659819ca3
+  languageName: node
+  linkType: hard
+
 "@tanstack/query-core@npm:5.90.20":
   version: 5.90.20
   resolution: "@tanstack/query-core@npm:5.90.20"
@@ -8131,6 +8145,15 @@ __metadata:
   languageName: node
   linkType: hard
 
+"@tanstack/query-persist-client-core@npm:5.91.18":
+  version: 5.91.18
+  resolution: "@tanstack/query-persist-client-core@npm:5.91.18"
+  dependencies:
+    "@tanstack/query-core": "npm:5.90.19"
+  checksum: 10/8041304e0e245733c3e770ac15740b05376287004414480ac55a31cb674265c08a27edef7fa65fb7c96243dafecc4b11e22794251dba3e7ee9e31b77ad821285
+  languageName: node
+  linkType: hard
+
 "@tanstack/react-query-devtools@npm:5.91.3":
   version: 5.91.3
   resolution: "@tanstack/react-query-devtools@npm:5.91.3"
@@ -8140,6 +8163,18 @@ __metadata:
     "@tanstack/react-query": ^5.90.20
     react: ^18 || ^19
   checksum: 10/6b788876cd69e25543aba0ceeca09856977d01c6aee17952c78c50fc0621d18bd20b51e9c3a169c97c03e239b725ec6ad950cf23a98cf6bd6add2161ed14b07b
+  languageName: node
+  linkType: hard
+
+"@tanstack/react-query-persist-client@npm:5.90.21":
+  version: 5.90.21
+  resolution: "@tanstack/react-query-persist-client@npm:5.90.21"
+  dependencies:
+    "@tanstack/query-persist-client-core": "npm:5.91.18"
+  peerDependencies:
+    "@tanstack/react-query": ^5.90.19
+    react: ^18 || ^19
+  checksum: 10/6ed2c5e2bb306fe4f0488de9eff900dcbbd9b98312432036965dcfa84bf71296b49eb661e4798c9348d8967aa974f9d182dc833482e74718e1a634334888420a
   languageName: node
   linkType: hard
 
@@ -13541,6 +13576,13 @@ __metadata:
   dependencies:
     safer-buffer: "npm:>= 2.1.2 < 3.0.0"
   checksum: 10/24e3292dd3dadaa81d065c6f8c41b274a47098150d444b96e5f53b4638a9a71482921ea6a91a1f59bb71d9796de25e04afd05919fa64c360347ba65d3766f10f
+  languageName: node
+  linkType: hard
+
+"idb-keyval@npm:6.2.2":
+  version: 6.2.2
+  resolution: "idb-keyval@npm:6.2.2"
+  checksum: 10/8c22342d94deba01066460fe6593f29c78027d0935a6ed7a1da68b28a7a68b89d0830dada4b30d51b779ed1dc1e362007a8939cda651b9ad0807176bd841e8cb
   languageName: node
   linkType: hard
 

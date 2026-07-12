@@ -23,7 +23,6 @@ export default defineConfig({
 			filename: "entry.worker.ts",
 			strategies: "injectManifest",
 			devOptions: { enabled: true },
-			injectManifest: { injectionPoint: undefined },
 		}),
 	],
 });

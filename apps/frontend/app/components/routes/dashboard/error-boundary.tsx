@@ -10,15 +10,33 @@ import {
 } from "@mantine/core";
 import { isRouteErrorResponse, Link, useRouteError } from "react-router";
 import { $path } from "safe-routes";
+import { clearOfflineData, useOfflineStatus } from "~/lib/shared/offline";
 import { discordLink } from "./utils";
 
 export function ErrorBoundary() {
 	const error = useRouteError();
+	const { isOffline } = useOfflineStatus();
 	const message = isRouteErrorResponse(error)
 		? error.data.message
 		: error instanceof Error
 			? error.message
 			: String(error);
+
+	if (isOffline)
+		return (
+			<Container size="sm" py={{ base: 100, md: 200 }}>
+				<Stack p={{ base: "sm", md: "xl" }}>
+					<Text fz={{ base: 30, md: 40 }}>Not available offline</Text>
+					<Text>
+						Reconnect to load this page, or return to an area you previously
+						visited.
+					</Text>
+					<Button variant="outline" onClick={() => window.history.back()}>
+						Go back
+					</Button>
+				</Stack>
+			</Container>
+		);
 
 	return (
 		<Container size="sm" py={{ base: 100, md: 200 }}>
@@ -46,6 +64,7 @@ export function ErrorBoundary() {
 						component={Link}
 						variant="outline"
 						to={$path("/api/logout")}
+						onClick={() => void clearOfflineData()}
 					>
 						Logout
 					</Button>

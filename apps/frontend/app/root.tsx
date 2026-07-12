@@ -17,9 +17,10 @@ import {
 	MantineProvider,
 } from "@mantine/core";
 import { ModalsProvider } from "@mantine/modals";
-import { QueryClientProvider } from "@tanstack/react-query";
 import { ReactQueryDevtools } from "@tanstack/react-query-devtools";
+import { PersistQueryClientProvider } from "@tanstack/react-query-persist-client";
 import { NuqsAdapter } from "nuqs/adapters/react-router/v7";
+import { useEffect } from "react";
 import {
 	data,
 	Links,
@@ -35,6 +36,12 @@ import {
 } from "react-router";
 import { Toaster } from "~/components/toaster";
 import { LOGO_IMAGE_URL } from "~/lib/shared/constants";
+import {
+	offlineCacheBuster,
+	offlinePersister,
+	shouldPersistQuery,
+	useOfflineStatus,
+} from "~/lib/shared/offline";
 import { queryClient } from "~/lib/shared/react-query";
 import {
 	colorSchemeCookie,
@@ -68,6 +75,39 @@ const theme = createTheme({
 		"4xl": "225em",
 	},
 });
+
+const OfflineStatusBanner = () => {
+	const { isOffline } = useOfflineStatus();
+	useEffect(() => {
+		if (!isOffline) return;
+		document.body.dataset.offline = "true";
+		const preventOfflineSubmission = (event: SubmitEvent) => {
+			const form = event.target;
+			if (!(form instanceof HTMLFormElement)) return;
+			if (form.method.toLowerCase() === "get") return;
+			event.preventDefault();
+		};
+		document.addEventListener("submit", preventOfflineSubmission, true);
+		return () => {
+			delete document.body.dataset.offline;
+			document.removeEventListener("submit", preventOfflineSubmission, true);
+		};
+	}, [isOffline]);
+	if (!isOffline) return null;
+	return (
+		<Alert
+			m="sm"
+			pos="fixed"
+			top={0}
+			left="50%"
+			color="yellow"
+			title="You are offline"
+			style={{ zIndex: 1000, transform: "translateX(-50%)" }}
+		>
+			Showing saved data. Changes are disabled until you reconnect.
+		</Alert>
+	);
+};
 
 export const meta: MetaFunction = () => {
 	return [
@@ -153,8 +193,20 @@ export default function App() {
 						classNamesPrefix="mnt"
 						forceColorScheme={loaderData.defaultColorScheme}
 					>
-						<QueryClientProvider client={queryClient}>
+						<PersistQueryClientProvider
+							client={queryClient}
+							persistOptions={{
+								maxAge: Infinity,
+								persister: offlinePersister,
+								buster: offlineCacheBuster,
+								dehydrateOptions: {
+									shouldDehydrateQuery: shouldPersistQuery,
+									shouldDehydrateMutation: () => false,
+								},
+							}}
+						>
 							<ModalsProvider>
+								<OfflineStatusBanner />
 								{["loading", "submitting"].includes(navigation.state) ? (
 									<Loader
 										top={10}
@@ -173,7 +225,7 @@ export default function App() {
 								<Scripts />
 							</ModalsProvider>
 							<ReactQueryDevtools buttonPosition="top-right" />
-						</QueryClientProvider>
+						</PersistQueryClientProvider>
 					</MantineProvider>
 				</NuqsAdapter>
 			</body>

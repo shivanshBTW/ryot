@@ -1,13 +1,12 @@
-import {
-	CollectionContentsDocument,
-	type EntityLot,
-	type Scalars,
-} from "@ryot/generated/graphql/backend/graphql";
+import { type EntityLot, type Scalars } from "@ryot/generated/graphql/backend/graphql";
 import { isEqual } from "@ryot/ts-utils";
 import { produce } from "immer";
 import { atom, useAtom } from "jotai";
 import { useLocation, useNavigate } from "react-router";
-import { clientGqlService } from "~/lib/shared/react-query";
+import {
+	getCollectionContentsQuery,
+	queryClient,
+} from "~/lib/shared/react-query";
 
 type Entity = { entityId: string; entityLot: EntityLot };
 
@@ -37,12 +36,12 @@ export const useBulkEditCollection = () => {
 		(inside || []).findIndex((inHere) => isEqual(inHere, toFind));
 
 	const start = async (collection: Collection, action: Action) => {
-		const result = await clientGqlService.request(CollectionContentsDocument, {
-			input: {
+		const result = await queryClient.ensureQueryData(
+			getCollectionContentsQuery({
 				collectionId: collection.id,
 				search: { take: Number.MAX_SAFE_INTEGER },
-			},
-		});
+			}),
+		);
 		setBec({
 			action,
 			collection,
