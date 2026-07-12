@@ -60,6 +60,7 @@ export const getFitnessLinks = (userPreferences: UserPreferences) =>
 								? OnboardingTourStepTarget.ClickOnMeasurementSidebarSection
 								: undefined,
 			})) || []),
+		{ label: "Drafts", link: "/fitness/drafts" },
 		{ label: "Exercises", link: $path("/fitness/exercises/list") },
 	].filter((link) => link !== undefined);
 

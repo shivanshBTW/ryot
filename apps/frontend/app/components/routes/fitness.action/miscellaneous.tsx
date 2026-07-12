@@ -23,7 +23,7 @@ import {
 	IconVideo,
 } from "@tabler/icons-react";
 import { produce } from "immer";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import invariant from "tiny-invariant";
 import { PRO_REQUIRED_MESSAGE } from "~/lib/shared/constants";
 import {
@@ -31,13 +31,20 @@ import {
 	useDeleteS3AssetMutation,
 	useExerciseDetails,
 	useS3PresignedUrls,
+	useUserDetails,
 	useUserPreferences,
 } from "~/lib/shared/hooks";
+import { useOfflineStatus } from "~/lib/shared/offline";
+import { openConfirmationModal } from "~/lib/shared/ui-utils";
 import {
-	clientSideFileUpload,
-	openConfirmationModal,
-} from "~/lib/shared/ui-utils";
-import { useCurrentWorkout } from "~/lib/state/fitness";
+	type LocalFitnessAssetReference,
+	useCurrentWorkout,
+} from "~/lib/state/fitness";
+import {
+	getLocalFitnessAssetFile,
+	removeLocalFitnessAsset,
+	storeLocalFitnessAsset,
+} from "~/lib/state/fitness-drafts";
 import { useFullscreenImage } from "~/lib/state/general";
 
 export const NameAndOtherInputs = (props: {
@@ -56,7 +63,11 @@ export const NameAndOtherInputs = (props: {
 		currentWorkout.caloriesBurnt,
 		500,
 	);
-	const workoutHasImages = currentWorkout.images.length > 0;
+	const workoutHasImages =
+		currentWorkout.images.length > 0 ||
+		(currentWorkout.localAssets || []).some(
+			(asset) => !asset.targetExerciseIdentifier && asset.mediaType === "image",
+		);
 
 	useDidUpdate(() => {
 		if (name)
@@ -143,6 +154,72 @@ export const NameAndOtherInputs = (props: {
 	);
 };
 
+const LocalAssetDisplay = (props: {
+	asset: LocalFitnessAssetReference;
+	removeAsset: () => void;
+}) => {
+	const [srcUrl, setSrcUrl] = useState("");
+	const [previewOpened, setPreviewOpened] = useState(false);
+	const { setFullscreenImage } = useFullscreenImage();
+	useEffect(() => {
+		let url = "";
+		getLocalFitnessAssetFile(props.asset.id).then((file) => {
+			if (!file) return;
+			url = URL.createObjectURL(file);
+			setSrcUrl(url);
+		});
+		return () => {
+			if (url) URL.revokeObjectURL(url);
+		};
+	}, [props.asset.id]);
+
+	return (
+		<>
+			<Modal
+				centered
+				size="xl"
+				opened={previewOpened}
+				title={props.asset.name}
+				onClose={() => setPreviewOpened(false)}
+			>
+				{/* biome-ignore lint/a11y/useMediaCaption: User-selected workout videos do not include caption tracks. */}
+				<video
+					controls
+					src={srcUrl}
+					style={{ maxHeight: "75vh", width: "100%" }}
+				/>
+			</Modal>
+			<Box pos="relative">
+				<Avatar
+					size="lg"
+					src={props.asset.mediaType === "image" ? srcUrl : undefined}
+					name={props.asset.mediaType === "video" ? "Video" : props.asset.name}
+					style={{ cursor: "pointer" }}
+					onClick={() => {
+						if (props.asset.mediaType === "video") setPreviewOpened(true);
+						else setFullscreenImage({ src: srcUrl });
+					}}
+				/>
+				<ActionIcon
+					top={0}
+					size="xs"
+					left={-12}
+					color="red"
+					pos="absolute"
+					onClick={() =>
+						openConfirmationModal(
+							`Are you sure you want to remove this ${props.asset.mediaType}?`,
+							props.removeAsset,
+						)
+					}
+				>
+					<IconTrash />
+				</ActionIcon>
+			</Box>
+		</>
+	);
+};
+
 const AssetDisplay = (props: {
 	s3Key: string;
 	type: "video" | "image";
@@ -193,6 +270,8 @@ export const UploadAssetsModal = (props: {
 	modalOpenedBy: string | null | undefined;
 }) => {
 	const coreDetails = useCoreDetails();
+	const userDetails = useUserDetails();
+	const { isOffline } = useOfflineStatus();
 	const fileUploadAllowed = coreDetails.fileStorageEnabled;
 	const deleteS3AssetMutation = useDeleteS3AssetMutation();
 	const [isFileUploading, setIsFileUploading] = useState(false);
@@ -228,23 +307,27 @@ export const UploadAssetsModal = (props: {
 		if (!file) return;
 		setIsFileUploading(true);
 		try {
-			const key = await clientSideFileUpload(file, "workouts");
+			const asset = await storeLocalFitnessAsset({
+				file,
+				userId: userDetails.id,
+				mediaType: type,
+				maxFileSizeMb: coreDetails.maxFileSizeMb,
+				targetExerciseIdentifier: exercise?.identifier,
+			});
 			setCurrentWorkout(
 				produce(currentWorkout, (draft) => {
-					if (!exerciseIdx) return;
-					if (type === "image") {
-						if (exercise) draft.exercises[exerciseIdx].images.push(key);
-						else draft.images.push(key);
-					} else {
-						if (exercise) draft.exercises[exerciseIdx].videos.push(key);
-						else draft.videos.push(key);
-					}
+					draft.localAssets ||= [];
+					draft.localAssets.push(asset);
 				}),
 			);
-		} catch {
+			notifications.show({
+				color: "green",
+				message: `${type === "image" ? "Image" : "Video"} saved on this device`,
+			});
+		} catch (error) {
 			notifications.show({
 				color: "red",
-				message: `Error while uploading ${type}`,
+				message: error instanceof Error ? error.message : String(error),
 			});
 		} finally {
 			setIsFileUploading(false);
@@ -258,10 +341,28 @@ export const UploadAssetsModal = (props: {
 	const videosToDisplay = isString(props.modalOpenedBy)
 		? exercise?.videos || []
 		: currentWorkout.videos;
+	const localAssetsToDisplay = (currentWorkout.localAssets || []).filter(
+		(asset) =>
+			asset.targetExerciseIdentifier === exercise?.identifier &&
+			(isString(props.modalOpenedBy)
+				? Boolean(asset.targetExerciseIdentifier)
+				: !asset.targetExerciseIdentifier),
+	);
 
-	const hasAssets = imagesToDisplay.length > 0 || videosToDisplay.length > 0;
+	const hasAssets =
+		imagesToDisplay.length > 0 ||
+		videosToDisplay.length > 0 ||
+		localAssetsToDisplay.length > 0;
 
 	const onRemoveAsset = (key: string, type: "image" | "video") => {
+		if (isOffline) {
+			notifications.show({
+				color: "yellow",
+				message:
+					"Reconnect before deleting media already stored on the server.",
+			});
+			return;
+		}
 		deleteS3AssetMutation.mutate(key);
 		setCurrentWorkout(
 			produce(currentWorkout, (draft) => {
@@ -283,6 +384,17 @@ export const UploadAssetsModal = (props: {
 				} else {
 					draft.videos = draft.videos.filter((i) => i !== key);
 				}
+			}),
+		);
+	};
+
+	const onRemoveLocalAsset = async (assetId: string) => {
+		await removeLocalFitnessAsset(assetId);
+		setCurrentWorkout(
+			produce(currentWorkout, (draft) => {
+				draft.localAssets = (draft.localAssets || []).filter(
+					(asset) => asset.id !== assetId,
+				);
 			}),
 		);
 	};
@@ -312,6 +424,13 @@ export const UploadAssetsModal = (props: {
 										s3Key={i}
 										type="video"
 										removeAsset={() => onRemoveAsset(i, "video")}
+									/>
+								))}
+								{localAssetsToDisplay.map((asset) => (
+									<LocalAssetDisplay
+										asset={asset}
+										key={asset.id}
+										removeAsset={() => onRemoveLocalAsset(asset.id)}
 									/>
 								))}
 							</Avatar.Group>

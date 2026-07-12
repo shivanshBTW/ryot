@@ -56,6 +56,15 @@ export type ExerciseSet = {
 
 type S3Key = string;
 
+export type LocalFitnessAssetReference = {
+	id: string;
+	name: string;
+	size: number;
+	mimeType: string;
+	mediaType: "image" | "video";
+	targetExerciseIdentifier?: string;
+};
+
 export type Exercise = {
 	lot: ExerciseLot;
 	identifier: string;
@@ -79,6 +88,7 @@ export type InProgressWorkout = {
 	comment?: string;
 	endTime?: string;
 	startTime: string;
+	ownerUserId?: string;
 	templateId?: string;
 	images: Array<S3Key>;
 	videos: Array<S3Key>;
@@ -87,6 +97,8 @@ export type InProgressWorkout = {
 	caloriesBurnt?: number;
 	updateWorkoutId?: string;
 	exercises: Array<Exercise>;
+	localAssets?: LocalFitnessAssetReference[];
+	locallyUploadedAssetKeys?: string[];
 	currentAction: FitnessAction;
 	replacingExerciseIdx?: number;
 	updateWorkoutTemplateId?: string;
@@ -216,7 +228,7 @@ export const currentWorkoutToCreateWorkoutInput = (
 			exercises: [],
 			name: currentWorkout.name,
 			comment: currentWorkout.comment,
-			endTime: new Date().toISOString(),
+			endTime: currentWorkout.endTime || new Date().toISOString(),
 			templateId: currentWorkout.templateId,
 			repeatedFrom: currentWorkout.repeatedFrom,
 			updateWorkoutId: currentWorkout.updateWorkoutId,
