@@ -40,6 +40,7 @@ import { $path } from "safe-routes";
 import invariant from "tiny-invariant";
 import { match } from "ts-pattern";
 import { useInterval, useMediaQuery } from "usehooks-ts";
+import { useOfflineStatus } from "~/lib/shared/offline";
 import {
 	clientGqlService,
 	getMetadataDetailsQuery,
@@ -52,7 +53,6 @@ import {
 	queryFactory,
 	refreshEntityDetails,
 } from "~/lib/shared/react-query";
-import { useOfflineStatus } from "~/lib/shared/offline";
 import { selectRandomElement } from "~/lib/shared/ui-utils";
 import {
 	getExerciseDetailsQuery,

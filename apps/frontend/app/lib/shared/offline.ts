@@ -1,4 +1,4 @@
-import type { Query, QueryClient } from "@tanstack/react-query";
+import type { QueryClient } from "@tanstack/react-query";
 import { onlineManager, useQueryClient } from "@tanstack/react-query";
 import type {
 	PersistedClient,
@@ -13,6 +13,12 @@ import { FRONTEND_AUTH_COOKIE_NAME } from "./constants";
 import { postMessageToServiceWorker } from "./service-worker";
 
 export type OfflineCachePolicy = { offline?: "exclude" };
+
+type OfflineQuery = {
+	meta?: Record<string, unknown>;
+	queryKey: readonly unknown[];
+	state: { status: string };
+};
 
 type OfflineSession = {
 	userId: string;
@@ -51,7 +57,7 @@ const clearStoredQueries = () => clear(offlineStore);
 
 export const offlineCacheBuster = OFFLINE_CACHE_BUSTER;
 
-export const shouldPersistQuery = (query: Query) => {
+export const shouldPersistQuery = (query: OfflineQuery) => {
 	if (query.state.status !== "success") return false;
 	if ((query.meta as OfflineCachePolicy | undefined)?.offline === "exclude")
 		return false;

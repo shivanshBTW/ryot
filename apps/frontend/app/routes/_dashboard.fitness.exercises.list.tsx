@@ -95,8 +95,8 @@ import {
 	useUserPreferences,
 } from "~/lib/shared/hooks";
 import { getExerciseDetailsPath } from "~/lib/shared/media-utils";
+import { useOfflineStatus } from "~/lib/shared/offline";
 import { clientGqlService, queryFactory } from "~/lib/shared/react-query";
-import { assertOnlineWrite } from "~/lib/shared/offline";
 import {
 	convertEnumToSelectData,
 	openConfirmationModal,
@@ -486,6 +486,7 @@ const ExerciseItemDisplay = (props: {
 }) => {
 	const submit = useSubmit();
 	const navigate = useNavigate();
+	const { isOffline } = useOfflineStatus();
 	const { ref, inViewport } = useInViewport();
 	const { advanceOnboardingTourStep } = useOnboardingTour();
 	const [currentWorkout, setCurrentWorkout] = useCurrentWorkout();
@@ -558,10 +559,10 @@ const ExerciseItemDisplay = (props: {
 							if (props.allowAddingExerciseToWorkout) return;
 							if (props.mergingExercise) {
 								e.preventDefault();
+								if (isOffline) return;
 								openConfirmationModal(
 									"Are you sure you want to merge this exercise? This will replace this exercise in all workouts.",
 									() => {
-										assertOnlineWrite();
 										const formData = new FormData();
 										if (props.mergingExercise)
 											formData.append("mergeFrom", props.mergingExercise);

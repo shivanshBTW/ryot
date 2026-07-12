@@ -68,7 +68,9 @@ const getRouteStrategy = (namespace: string) => {
 			plugins: [
 				{
 					cacheWillUpdate: ({ response }) =>
-						response.status === 200 && !response.redirected ? response : null,
+						Promise.resolve(
+							response.status === 200 && !response.redirected ? response : null,
+						),
 				},
 				new ExpirationPlugin({ maxEntries: 100, purgeOnQuotaError: true }),
 			],

@@ -3,8 +3,8 @@ import {
 	mergeQueryKeys,
 } from "@lukemorales/query-key-factory";
 import {
-	type CollectionContentsInput,
 	CollectionContentsDocument,
+	type CollectionContentsInput,
 	type CollectionRecommendationsInput,
 	type EntityLot,
 	type EntityTranslationVariant,
@@ -42,7 +42,7 @@ export const queryClient = new QueryClient({
 	defaultOptions: {
 		mutations: { networkMode: "always" },
 		queries: {
-			gcTime: Infinity,
+			gcTime: Number.POSITIVE_INFINITY,
 			placeholderData: (prev: unknown) => prev,
 		},
 	},

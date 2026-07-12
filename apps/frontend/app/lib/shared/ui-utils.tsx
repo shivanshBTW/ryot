@@ -7,8 +7,8 @@ import {
 import { startCase } from "@ryot/ts-utils";
 import { $path } from "safe-routes";
 import { match } from "ts-pattern";
-import { clientGqlService } from "./react-query";
 import { assertOnlineWrite } from "./offline";
+import { clientGqlService } from "./react-query";
 
 export const forcedDashboardPath = $path("/", { ignoreLandingPath: true });
 

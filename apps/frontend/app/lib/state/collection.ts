@@ -1,4 +1,7 @@
-import { type EntityLot, type Scalars } from "@ryot/generated/graphql/backend/graphql";
+import type {
+	EntityLot,
+	Scalars,
+} from "@ryot/generated/graphql/backend/graphql";
 import { isEqual } from "@ryot/ts-utils";
 import { produce } from "immer";
 import { atom, useAtom } from "jotai";
@@ -48,7 +51,7 @@ export const useBulkEditCollection = () => {
 			isLoading: false,
 			targetEntities: [],
 			locationStartedFrom: location.pathname,
-			alreadyPresentEntities: result.collectionContents.response.results.items,
+			alreadyPresentEntities: result.response.results.items,
 		});
 	};
 

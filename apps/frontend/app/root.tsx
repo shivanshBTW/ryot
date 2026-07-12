@@ -196,7 +196,7 @@ export default function App() {
 						<PersistQueryClientProvider
 							client={queryClient}
 							persistOptions={{
-								maxAge: Infinity,
+								maxAge: Number.POSITIVE_INFINITY,
 								persister: offlinePersister,
 								buster: offlineCacheBuster,
 								dehydrateOptions: {
