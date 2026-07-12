@@ -11,6 +11,8 @@
 .DS_Store
 .dev.vars
 .env
+.env.*
+!**/.env.example
 .turbo
 .react-router
 .next/
