@@ -412,7 +412,7 @@ pub struct OidcConfig {
 #[derive(Debug, Serialize, Deserialize, Clone, Config, MaskedConfig)]
 #[config(rename_all = "snake_case", env_prefix = "SERVER_IMPORTER_")]
 pub struct ImporterConfig {
-    /// The client ID for the Trakt importer. **Required** to enable Trakt importer.
+    /// The client ID for the Trakt importer. **Required only** for Trakt username/public-list API imports, not ZIP exports.
     #[mask]
     pub trakt_client_id: String,
 }
@@ -423,6 +423,9 @@ pub struct ServerConfig {
     /// The key that can be used to enable Ryot Pro features.
     #[mask]
     pub pro_key: String,
+    /// The URL used to verify the Pro key.
+    #[setting(default = "https://ryot.io/api/pro-key/verify")]
+    pub pro_key_verification_url: String,
     /// The OIDC related settings.
     #[setting(nested)]
     #[mask_nested]
@@ -556,6 +559,9 @@ pub struct AppConfig {
     /// Whether to disable telemetry.
     #[setting(default = false, env = "DISABLE_TELEMETRY")]
     pub disable_telemetry: bool,
+    /// Allow all users to send HTTP notifications to private networks.
+    #[setting(default = false, env = "NOTIFICATIONS_ALLOW_PRIVATE_NETWORKS")]
+    pub notifications_allow_private_networks: bool,
 }
 
 pub fn load_app_config() -> Result<AppConfig> {

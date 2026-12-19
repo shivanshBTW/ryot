@@ -1,24 +1,28 @@
 import { Environment, Paddle } from "@paddle/paddle-node-sdk";
 import { render } from "@react-email/components";
 import { formatDateToNaiveDate } from "@ryot/ts-utils/index";
-import dayjs, { type Dayjs } from "dayjs";
-import { and, desc, eq, isNull } from "drizzle-orm";
+import type { Dayjs } from "dayjs";
+import { and, eq, isNull } from "drizzle-orm";
 import { createTransport } from "nodemailer";
 import * as openidClient from "openid-client";
 import type { ReactElement } from "react";
 import { data } from "react-router";
-import { match } from "ts-pattern";
+
 import z from "zod";
-import type { TPlanTypes } from "~/drizzle/schema.server";
+
 import * as schema from "~/drizzle/schema.server";
 import {
 	getDb,
-	getPrices,
 	getServerVariables,
 	getUnkeyClient,
+	getWebsiteAuthCookie,
 	IS_DEVELOPMENT_ENV,
-	websiteAuthCookie,
 } from "./config.server";
+import {
+	getActivePaymentCatalog,
+	getLegacyPaymentCatalog,
+	getPaymentEnvironment,
+} from "./payment-catalog";
 
 export const getClientIp = (request: Request): string | undefined => {
 	const cfConnectingIp = request.headers.get("cf-connecting-ip");
@@ -34,11 +38,43 @@ export const getClientIp = (request: Request): string | undefined => {
 };
 
 export const getProductAndPlanTypeByPriceId = (priceId: string) => {
-	for (const product of getPrices())
-		for (const price of product.prices)
-			if (price.priceId === priceId)
-				return { productType: product.type, planType: price.name };
+	const { PADDLE_SANDBOX } = getServerVariables();
+	const environment = getPaymentEnvironment(PADDLE_SANDBOX);
+	const catalogs = [
+		getActivePaymentCatalog("paddle", environment),
+		getLegacyPaymentCatalog("paddle", environment),
+	];
+
+	for (const catalog of catalogs)
+		for (const product of catalog)
+			for (const price of product.prices)
+				if (price.priceId === priceId)
+					return { productType: product.type, planType: price.name };
+
 	throw new Error("Price ID not found");
+};
+
+export const getProductAndPlanTypeByPolarIds = (
+	productId: string,
+	priceId?: string | null,
+) => {
+	const { POLAR_SANDBOX } = getServerVariables();
+	const environment = getPaymentEnvironment(POLAR_SANDBOX);
+	const catalogs = [
+		getActivePaymentCatalog("polar", environment),
+		getLegacyPaymentCatalog("polar", environment),
+	];
+
+	for (const catalog of catalogs)
+		for (const product of catalog)
+			for (const price of product.prices)
+				if (
+					price.productId === productId &&
+					(priceId == null || price.priceId === priceId)
+				)
+					return { productType: product.type, planType: price.name };
+
+	return null;
 };
 
 export const oauthConfig = async () => {
@@ -102,57 +138,26 @@ export const sendEmail = async (input: {
 	return resp.messageId;
 };
 
-export const calculateRenewalDate = (
-	planType: TPlanTypes,
-	baseDate?: Date | dayjs.Dayjs,
-) => {
-	const date = baseDate ? dayjs(baseDate) : dayjs();
-	return match(planType)
-		.with("free", "lifetime", () => null)
-		.with("yearly", () => date.add(1, "year"))
-		.with("monthly", () => date.add(1, "month"))
-		.exhaustive();
-};
-
 export const getCustomerFromCookie = async (request: Request) => {
-	const cookie = await websiteAuthCookie.parse(request.headers.get("cookie"));
-	if (!cookie || Object.keys(cookie).length === 0) return null;
-	const customerId = z.string().parse(cookie);
+	const cookie = await getWebsiteAuthCookie().parse(
+		request.headers.get("cookie"),
+	);
+	const parsed = z.uuid().safeParse(cookie);
+	if (!parsed.success) return null;
+	const customerId = parsed.data;
 
 	return await getDb().query.customers.findFirst({
 		where: eq(schema.customers.id, customerId),
 	});
 };
 
-export const getCustomerWithActivePurchase = async (request: Request) => {
-	const customer = await getCustomerFromCookie(request);
-	if (!customer) return null;
-
-	const activePurchase = await getDb().query.customerPurchases.findFirst({
-		orderBy: [desc(schema.customerPurchases.createdOn)],
+export const getOpenPurchases = (customerId: string) =>
+	getDb().query.customerPurchases.findMany({
 		where: and(
-			eq(schema.customerPurchases.customerId, customer.id),
+			eq(schema.customerPurchases.customerId, customerId),
 			isNull(schema.customerPurchases.cancelledOn),
 		),
 	});
-
-	return {
-		...customer,
-		activePurchase,
-		planType: activePurchase?.planType || null,
-		hasCancelled: !!activePurchase?.cancelledOn,
-		productType: activePurchase?.productType || null,
-		ryotUserId:
-			activePurchase?.productType === "cloud" ? customer.ryotUserId : null,
-		renewOn: activePurchase?.renewOn
-			? formatDateToNaiveDate(activePurchase.renewOn)
-			: null,
-		unkeyKeyId:
-			activePurchase?.productType === "self_hosted"
-				? customer.unkeyKeyId
-				: null,
-	};
-};
 
 export const createUnkeyKey = async (
 	customer: typeof schema.customers.$inferSelect,
