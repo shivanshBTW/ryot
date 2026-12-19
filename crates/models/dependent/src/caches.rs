@@ -56,6 +56,26 @@ pub struct UserPasswordChangeSessionValue {
     pub user_id: String,
 }
 
+#[derive(Clone, Hash, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct UserTwoFactorLoginChallengeValue {
+    pub user_id: String,
+    pub failed_attempts: u8,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct OidcAuthorizationSessionValue {
+    pub nonce: String,
+    pub browser_token: String,
+    pub pkce_verifier: String,
+}
+
+#[skip_serializing_none]
+#[derive(Clone, Hash, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct EpisodeExternalIdsCacheInput {
+    pub imdb_id: Option<String>,
+    pub tvdb_id: Option<String>,
+}
+
 #[skip_serializing_none]
 #[derive(Clone, Hash, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct MediaTranslationInProgressCacheInput {
@@ -88,6 +108,7 @@ pub enum ApplicationCacheKey {
     SpotifyAccessToken,
     ListennotesSettings,
     UserSession(String),
+    OidcAuthorizationSession(String),
     TrendingMetadataIds,
     PersonDetails(String),
     MetadataDetails(String),
@@ -95,8 +116,12 @@ pub enum ApplicationCacheKey {
     MetadataGroupDetails(String),
     UserPasswordChangeSession(String),
     CollectionRecommendations(String),
+    UserTwoFactorLoginChallenge(String),
     MetadataLookup(MetadataLookupCacheInput),
     TmdbMultiSearch(MetadataLookupCacheInput),
+    TmdbEpisodeShowId(String),
+    TvdbEpisodeShowId(String),
+    TmdbEpisodeShowIdByExternalIds(EpisodeExternalIdsCacheInput),
     UserTwoFactorSetup(UserLevelCacheKey<()>),
     UserCollectionsList(UserLevelCacheKey<()>),
     UserPersonDetails(UserLevelCacheKey<String>),
@@ -145,6 +170,7 @@ pub enum ApplicationCacheValue {
     UserAnalytics(UserAnalytics),
     CoreDetails(Box<CoreDetails>),
     UserSession(UserSessionValue),
+    OidcAuthorizationSession(OidcAuthorizationSessionValue),
     LogDownloadToken(EmptyCacheValue),
     PeopleSearch(PeopleSearchResponse),
     SpotifyAccessToken(SpotifyAccessToken),
@@ -166,6 +192,9 @@ pub enum ApplicationCacheValue {
     UserAnalyticsParameters(ApplicationDateRange),
     UserMetadataDetails(Box<UserMetadataDetails>),
     TmdbMultiSearch(Vec<TmdbMetadataLookupResult>),
+    TmdbEpisodeShowId(Option<String>),
+    TvdbEpisodeShowId(Option<String>),
+    TmdbEpisodeShowIdByExternalIds(String),
     MetadataGroupDetails(Box<MetadataGroupDetails>),
     UserTwoFactorSetup(UserTwoFactorSetupCacheValue),
     TrendingMetadataIds(TrendingMetadataIdsResponse),
@@ -178,6 +207,7 @@ pub enum ApplicationCacheValue {
     UserCollectionContents(Box<CollectionContentsResponse>),
     UserMetadataGroupDetails(Box<UserMetadataGroupDetails>),
     UserPasswordChangeSession(UserPasswordChangeSessionValue),
+    UserTwoFactorLoginChallenge(UserTwoFactorLoginChallengeValue),
     YoutubeMusicSongListened(YoutubeMusicSongListenedResponse),
     UserMetadataRecommendationsSet(ApplicationRecommendations),
     UserWorkoutTemplateDetails(Box<UserWorkoutTemplateDetails>),

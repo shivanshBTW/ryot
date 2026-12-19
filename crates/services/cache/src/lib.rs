@@ -11,7 +11,8 @@ use dependent_models::{
 };
 use itertools::Itertools;
 use sea_orm::{
-    ActiveValue, ColumnTrait, EntityTrait, QueryFilter, QuerySelect, sea_query::OnConflict,
+    ActiveModelTrait, ActiveValue, ColumnTrait, ConnectionTrait, EntityTrait, IntoActiveModel,
+    ModelTrait, QueryFilter, QuerySelect, TransactionTrait, sea_query::OnConflict,
 };
 use serde::de::DeserializeOwned;
 use supporting_service::SupportingService;
@@ -23,7 +24,13 @@ fn get_expiry_for_key(ss: &Arc<SupportingService>, key: &ApplicationCacheKey) ->
 
         ApplicationCacheKey::LogDownloadToken { .. } => Duration::minutes(1),
 
+        ApplicationCacheKey::UserTwoFactorLoginChallenge { .. } => Duration::minutes(5),
+
         ApplicationCacheKey::MediaTranslationInProgress { .. } => Duration::minutes(15),
+
+        ApplicationCacheKey::OidcAuthorizationSession { .. } => Duration::minutes(10),
+
+        ApplicationCacheKey::UserPasswordChangeSession { .. } => Duration::minutes(30),
 
         ApplicationCacheKey::SpotifyAccessToken => Duration::minutes(50),
 
@@ -63,6 +70,9 @@ fn get_expiry_for_key(ss: &Arc<SupportingService>, key: &ApplicationCacheKey) ->
         ApplicationCacheKey::TrendingMetadataIds
         | ApplicationCacheKey::MetadataLookup { .. }
         | ApplicationCacheKey::TmdbMultiSearch { .. }
+        | ApplicationCacheKey::TmdbEpisodeShowId { .. }
+        | ApplicationCacheKey::TvdbEpisodeShowId { .. }
+        | ApplicationCacheKey::TmdbEpisodeShowIdByExternalIds { .. }
         | ApplicationCacheKey::YoutubeMusicSongListened { .. }
         | ApplicationCacheKey::CollectionRecommendations { .. }
         | ApplicationCacheKey::UserMetadataRecommendationsSet { .. } => Duration::days(1),
@@ -71,8 +81,7 @@ fn get_expiry_for_key(ss: &Arc<SupportingService>, key: &ApplicationCacheKey) ->
         | ApplicationCacheKey::TmdbSettings
         | ApplicationCacheKey::ListennotesSettings => Duration::days(5),
 
-        ApplicationCacheKey::TvdbSettings
-        | ApplicationCacheKey::UserPasswordChangeSession { .. } => Duration::days(7),
+        ApplicationCacheKey::TvdbSettings => Duration::days(7),
 
         ApplicationCacheKey::UserFilterPresets { .. }
         | ApplicationCacheKey::MetadataProgressUpdateInProgressCache { .. } => Duration::days(60),
@@ -128,7 +137,7 @@ async fn set_keys_with_custom_expiry(
             created_at: ActiveValue::Set(now),
             version: ActiveValue::Set(version),
             expires_at: ActiveValue::Set(expires_at),
-            sanitized_key: ActiveValue::Set(sanitized_key),
+            sanitized_key: ActiveValue::Set(sanitized_key.clone()),
             value: ActiveValue::Set(serde_json::to_value(&value).unwrap()),
             key: ActiveValue::Set(serde_json::to_string(&key_value).unwrap()),
             ..Default::default()
@@ -148,9 +157,12 @@ async fn set_keys_with_custom_expiry(
             .exec(&ss.db)
             .await?;
         let insert_id = inserted.last_insert_id;
+        ryot_log!(
+            debug,
+            "Inserted application cache {sanitized_key}: {insert_id}"
+        );
         response.insert(key, insert_id);
     }
-    ryot_log!(debug, "Inserted application caches: {response:?}");
     Ok(response)
 }
 
@@ -233,6 +245,51 @@ pub async fn get_value<T: DeserializeOwned>(
         .get(key.to_string())
         .and_then(|v| serde_json::from_value::<T>(v.to_owned()).ok())?;
     Some((value.id, db_value))
+}
+
+pub async fn get_value_for_update<T: DeserializeOwned, C: ConnectionTrait>(
+    db: &C,
+    key: &ApplicationCacheKey,
+) -> Result<Option<(application_cache::Model, T)>> {
+    let Some(cache) = ApplicationCache::find()
+        .filter(application_cache::Column::Key.eq(serde_json::to_string(key)?))
+        .filter(application_cache::Column::ExpiresAt.gt(Utc::now()))
+        .lock_exclusive()
+        .one(db)
+        .await?
+    else {
+        return Ok(None);
+    };
+    let value = cache
+        .value
+        .get(key.to_string())
+        .cloned()
+        .ok_or_else(|| anyhow::anyhow!("Invalid cache value"))?;
+    Ok(Some((cache, serde_json::from_value(value)?)))
+}
+
+pub async fn replace_value_for_update<C: ConnectionTrait>(
+    db: &C,
+    cache: application_cache::Model,
+    value: ApplicationCacheValue,
+) -> Result<()> {
+    let mut cache = cache.into_active_model();
+    cache.value = ActiveValue::Set(serde_json::to_value(&value)?);
+    cache.update(db).await?;
+    Ok(())
+}
+
+pub async fn consume_value<T: DeserializeOwned>(
+    ss: &Arc<SupportingService>,
+    key: ApplicationCacheKey,
+) -> Result<Option<T>> {
+    let txn = ss.db.begin().await?;
+    let Some((cache, value)) = get_value_for_update(&txn, &key).await? else {
+        return Ok(None);
+    };
+    cache.delete(&txn).await?;
+    txn.commit().await?;
+    Ok(Some(value))
 }
 
 pub async fn get_or_set_with_callback<T, F, Fut>(

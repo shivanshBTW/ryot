@@ -1,4 +1,11 @@
-use std::{cmp::Ordering, convert::TryInto, fmt, time::Duration};
+use std::{
+    cmp::Ordering,
+    convert::TryInto,
+    fmt,
+    fs::remove_file,
+    path::{Path, PathBuf},
+    time::Duration,
+};
 
 use chrono::{DateTime, NaiveDate, NaiveDateTime, NaiveTime, Utc};
 use data_encoding::BASE32;
@@ -29,8 +36,7 @@ pub const MAX_IMPORT_RETRIES_FOR_PARTIAL_STATE: usize = 5;
 pub const BULK_DATABASE_UPDATE_OR_DELETE_CHUNK_SIZE: usize = 2000;
 pub const SHOW_SPECIAL_SEASON_NAMES: [&str; 2] = ["Specials", "Extras"];
 pub const APPLICATION_JSON_HEADER: HeaderValue = HeaderValue::from_static("application/json");
-pub const AVATAR_URL: &str =
-    "https://raw.githubusercontent.com/IgnisDa/ryot/main/libs/assets/icon-512x512.png";
+pub const AVATAR_URL: &str = "https://ryot.io/icon.png";
 pub const USER_AGENT_STR: &str = const_str::concat!(
     AUTHOR,
     "/",
@@ -106,6 +112,21 @@ pub fn get_temporary_directory() -> &'static str {
         true => "/tmp",
         false => "tmp",
     }
+}
+
+pub const TEMPORARY_UPLOAD_MAX_AGE: Duration = Duration::from_secs(60 * 60 * 24);
+
+pub fn get_temporary_uploads_directory() -> PathBuf {
+    PathBuf::from(get_temporary_directory()).join("ryot-uploads")
+}
+
+pub fn remove_temporary_upload(path: &str) -> std::io::Result<()> {
+    let uploads_directory = get_temporary_uploads_directory().canonicalize()?;
+    let path = Path::new(path).canonicalize()?;
+    if path.starts_with(&uploads_directory) && path.is_file() {
+        remove_file(path)?;
+    }
+    Ok(())
 }
 
 pub fn get_first_and_last_day_of_month(year: i32, month: u32) -> (NaiveDate, NaiveDate) {

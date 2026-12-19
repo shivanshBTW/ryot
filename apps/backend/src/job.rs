@@ -11,8 +11,8 @@ use common_utils::ryot_log;
 use dependent_analytics_utils::recalculate_user_activities_and_summary;
 use dependent_collection_utils::{add_entities_to_collection, remove_entities_from_collection};
 use dependent_notification_utils::{
-    update_metadata_and_notify_users, update_metadata_group_and_notify_users,
-    update_person_and_notify_users,
+    notify_metadata_updated, update_metadata_and_notify_users,
+    update_metadata_group_and_notify_users, update_person_and_notify_users,
 };
 use enum_models::EntityLot;
 use exporter_service::export_operations::perform_export;
@@ -27,6 +27,7 @@ use integration_service::{
 };
 use miscellaneous_background_service::{
     cleanup_user_and_metadata_association, invalidate_import_jobs, perform_background_jobs,
+    remove_stale_temporary_uploads,
 };
 use miscellaneous_media_translation_service::update_media_translation;
 use miscellaneous_metadata_operations_service::handle_metadata_eligible_for_smart_collection_moving;
@@ -55,6 +56,7 @@ pub async fn run_frequent_cron_jobs(
         .trace_ok();
     invalidate_import_jobs(&ss).await.trace_ok();
     cleanup_user_and_metadata_association(&ss).await.trace_ok();
+    remove_stale_temporary_uploads().trace_ok();
     Ok(())
 }
 
@@ -95,6 +97,9 @@ pub async fn perform_mp_application_job(
     let name = information.to_string();
     ryot_log!(trace, "Started job {:?}", information);
     let status = match information {
+        MpApplicationJob::NotifyMetadataUpdated(id, notifications) => {
+            notify_metadata_updated(&id, &notifications, &ss).await
+        }
         MpApplicationJob::SyncIntegrationsData => sync_integrations_data(&ss).await,
         MpApplicationJob::UpdateGithubExercises => update_github_exercises(&ss).await,
         MpApplicationJob::PerformBackgroundTasks => perform_background_jobs(&ss).await,
@@ -155,8 +160,8 @@ pub async fn perform_single_application_job(
     let name = information.to_string();
     ryot_log!(trace, "Started job {:?}", information);
     let status = match information {
-        SingleApplicationJob::ImportFromExternalSource(user_id, input) => {
-            perform_import(&ss, user_id, input).await
+        SingleApplicationJob::ImportFromExternalSource(user_id, import_report_id, input) => {
+            perform_import(&ss, user_id, import_report_id, input).await
         }
         SingleApplicationJob::BulkMetadataProgressUpdate(user_id, input) => {
             bulk_metadata_progress_update(&ss, &user_id, input).await

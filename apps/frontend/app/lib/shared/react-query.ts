@@ -33,8 +33,7 @@ import {
 } from "@ryot/generated/graphql/backend/graphql";
 import { QueryClient, queryOptions, skipToken } from "@tanstack/react-query";
 import { GraphQLClient } from "graphql-request";
-import Cookies from "js-cookie";
-import { applicationBaseUrl, FRONTEND_AUTH_COOKIE_NAME } from "./constants";
+import { applicationBaseUrl } from "./constants";
 import { getMetadataDetails } from "./media-utils";
 import { assertOnlineWrite } from "./offline";
 
@@ -49,12 +48,8 @@ export const queryClient = new QueryClient({
 });
 
 export const clientGqlService = new GraphQLClient(
-	`${applicationBaseUrl}/backend/graphql`,
+	`${applicationBaseUrl}/api/graphql`,
 	{
-		headers: () => {
-			const data = Cookies.get(FRONTEND_AUTH_COOKIE_NAME);
-			return { authorization: data ? `Bearer ${data}` : "" };
-		},
 		requestMiddleware: (request) => {
 			if (typeof request.body !== "string") return request;
 			const body = JSON.parse(request.body) as { query?: string };

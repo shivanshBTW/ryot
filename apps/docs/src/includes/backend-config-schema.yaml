@@ -137,6 +137,10 @@ music:
     # @env MUSIC_SPOTIFY_CLIENT_SECRET
     client_secret: ""
 
+# Allow all users to send HTTP notifications to private networks.
+# @env NOTIFICATIONS_ALLOW_PRIVATE_NETWORKS
+notifications_allow_private_networks: false
+
 # Settings related to podcasts.
 podcasts:
   # Settings related to iTunes.
@@ -188,7 +192,7 @@ server:
 
   # The importer related settings.
   importer:
-    # The client ID for the Trakt importer. **Required** to enable Trakt importer.
+    # The client ID for the Trakt importer. **Required only** for Trakt username/public-list API imports, not ZIP exports.
     # @env SERVER_IMPORTER_TRAKT_CLIENT_ID
     trakt_client_id: ""
 
@@ -214,6 +218,10 @@ server:
   # The key that can be used to enable Ryot Pro features.
   # @env SERVER_PRO_KEY
   pro_key: ""
+
+  # The URL used to verify the Pro key.
+  # @env SERVER_PRO_KEY_VERIFICATION_URL
+  pro_key_verification_url: "https://ryot.io/api/pro-key/verify"
 
   # The hours in which a media can be marked as seen again for a user. This
   # is used so that the same media can not be used marked as started when
