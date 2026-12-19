@@ -5,9 +5,9 @@ import type {
 	Persister,
 } from "@tanstack/react-query-persist-client";
 import CryptoJS from "crypto-js";
-import { clear, createStore, del, get, set } from "idb-keyval";
+import { clear, createStore, del, get, keys, set } from "idb-keyval";
 import Cookies from "js-cookie";
-import { useEffect, useSyncExternalStore } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { useLocation } from "react-router";
 import { FRONTEND_AUTH_COOKIE_NAME } from "./constants";
 import { postMessageToServiceWorker } from "./service-worker";
@@ -28,7 +28,7 @@ type OfflineSession = {
 const OFFLINE_CACHE_BUSTER = "1";
 const OFFLINE_SESSION_KEY = "active-session";
 const OFFLINE_QUERY_PREFIX = "query-cache:";
-const offlineStore = createStore("ryot-offline", "cache");
+export const offlineStore = createStore("ryot-offline", "cache");
 let activeQueryClient: QueryClient | undefined;
 
 const excludedQueryKeys = new Set([
@@ -53,7 +53,25 @@ const getOfflineNamespace = async () =>
 const getQueryCacheKey = (namespace: string) =>
 	`${OFFLINE_QUERY_PREFIX}${namespace}`;
 
-const clearStoredQueries = () => clear(offlineStore);
+const clearAllOfflineData = () => clear(offlineStore);
+
+const clearStoredQueries = async () => {
+	const storedKeys = await keys(offlineStore);
+	await Promise.all(
+		storedKeys
+			.filter(
+				(key): key is string =>
+					typeof key === "string" && key.startsWith(OFFLINE_QUERY_PREFIX),
+			)
+			.map((key) => del(key, offlineStore)),
+	);
+};
+
+const clearFitnessDraftState = () => {
+	localStorage.removeItem("CurrentWorkout");
+	localStorage.removeItem("CurrentWorkoutTimer");
+	localStorage.removeItem("CurrentWorkoutStopwatch");
+};
 
 export const offlineCacheBuster = OFFLINE_CACHE_BUSTER;
 
@@ -89,24 +107,30 @@ export const offlinePersister: Persister = {
 
 export const activateOfflineSession = async (userId: string) => {
 	const namespace = getCookieNamespace();
-	if (!namespace) return;
+	if (!namespace) return false;
 	const activeSession = await getActiveSession();
-	if (
-		activeSession &&
-		(activeSession.userId !== userId || activeSession.namespace !== namespace)
-	)
+	const didSwitchUser = Boolean(
+		activeSession && activeSession.userId !== userId,
+	);
+	if (didSwitchUser) {
+		clearFitnessDraftState();
+		await clearAllOfflineData();
+	} else if (activeSession?.namespace !== namespace) {
 		await clearStoredQueries();
+	}
 	await set(OFFLINE_SESSION_KEY, { userId, namespace }, offlineStore);
 	postMessageToServiceWorker({
 		namespace,
 		url: window.location.href,
 		event: "activate-offline-session",
 	});
+	return didSwitchUser;
 };
 
 export const clearOfflineData = async () => {
 	activeQueryClient?.clear();
-	await clearStoredQueries();
+	clearFitnessDraftState();
+	await clearAllOfflineData();
 	postMessageToServiceWorker({ event: "clear-offline-data" });
 };
 
@@ -126,15 +150,28 @@ export const useOfflineStatus = () => {
 
 export const useActivateOfflineSession = (userId: string) => {
 	const queryClient = useQueryClient();
+	const [state, setState] = useState({
+		isActivated: false,
+		didSwitchUser: false,
+	});
 	useEffect(() => {
+		let isMounted = true;
 		activeQueryClient = queryClient;
-		activateOfflineSession(userId).catch((error) =>
-			console.warn("Unable to activate the offline session", error),
-		);
+		setState({ isActivated: false, didSwitchUser: false });
+		activateOfflineSession(userId)
+			.then((didSwitchUser) => {
+				if (isMounted) setState({ didSwitchUser, isActivated: true });
+			})
+			.catch((error) => {
+				console.warn("Unable to activate the offline session", error);
+				if (isMounted) setState({ isActivated: true, didSwitchUser: false });
+			});
 		return () => {
+			isMounted = false;
 			if (activeQueryClient === queryClient) activeQueryClient = undefined;
 		};
 	}, [queryClient, userId]);
+	return state;
 };
 
 export const useCacheCurrentOfflineRoute = () => {

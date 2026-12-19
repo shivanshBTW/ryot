@@ -2,6 +2,7 @@ import { useAutoAnimate } from "@formkit/auto-animate/react";
 import {
 	ActionIcon,
 	Affix,
+	Alert,
 	AppShell,
 	Box,
 	Burger,
@@ -19,6 +20,7 @@ import {
 	useMantineTheme,
 } from "@mantine/core";
 import { useDisclosure } from "@mantine/hooks";
+import { notifications } from "@mantine/notifications";
 import { startCase } from "@ryot/ts-utils";
 import {
 	IconArchive,
@@ -34,7 +36,9 @@ import {
 	IconStretching,
 } from "@tabler/icons-react";
 import { produce } from "immer";
+import { RESET } from "jotai/utils";
 import Cookies from "js-cookie";
+import { useEffect, useRef } from "react";
 import Joyride from "react-joyride";
 import {
 	Form,
@@ -69,8 +73,15 @@ import {
 	clearOfflineData,
 	useActivateOfflineSession,
 	useCacheCurrentOfflineRoute,
+	useOfflineStatus,
 } from "~/lib/shared/offline";
 import { forcedDashboardPath } from "~/lib/shared/ui-utils";
+import {
+	useCurrentWorkout,
+	useCurrentWorkoutStopwatchAtom,
+	useCurrentWorkoutTimerAtom,
+} from "~/lib/state/fitness";
+import { useFitnessDrafts } from "~/lib/state/fitness-drafts";
 import { useOpenedSidebarLinks } from "~/lib/state/general";
 import {
 	OnboardingTourStepTarget,
@@ -127,10 +138,16 @@ export default function Layout() {
 	const navigate = useNavigate();
 	const location = useLocation();
 	const theme = useMantineTheme();
+	const wasOffline = useRef(false);
 	const [parent] = useAutoAnimate();
 	const submit = useConfirmSubmit();
 	const userDetails = useUserDetails();
-	useActivateOfflineSession(userDetails.id);
+	const [currentWorkout, setCurrentWorkout] = useCurrentWorkout();
+	const [, setTimer] = useCurrentWorkoutTimerAtom();
+	const [, setStopwatch] = useCurrentWorkoutStopwatchAtom();
+	const { drafts } = useFitnessDrafts(userDetails.id);
+	const { isOnline } = useOfflineStatus();
+	const offlineSession = useActivateOfflineSession(userDetails.id);
 	useCacheCurrentOfflineRoute();
 	const revalidator = useRevalidator();
 	const userPreferences = useUserPreferences();
@@ -148,6 +165,49 @@ export default function Layout() {
 		isOnboardingTourInProgress,
 		currentOnboardingTourStepIndex,
 	} = useOnboardingTour();
+	useEffect(() => {
+		if (!isOnline) {
+			wasOffline.current = true;
+			return;
+		}
+		if (!wasOffline.current) return;
+		wasOffline.current = false;
+		if (drafts.length === 0) return;
+		notifications.show({
+			color: "blue",
+			title: "Fitness drafts are ready",
+			message:
+				"You are back online. Open Fitness drafts when you are ready to sync.",
+		});
+	}, [drafts.length, isOnline]);
+	useEffect(() => {
+		if (!offlineSession.isActivated || !currentWorkout) return;
+		if (offlineSession.didSwitchUser) {
+			setTimer(null);
+			setStopwatch(null);
+			setCurrentWorkout(RESET);
+			return;
+		}
+		if (!currentWorkout.ownerUserId) {
+			setCurrentWorkout({
+				...currentWorkout,
+				ownerUserId: userDetails.id,
+				localAssets: currentWorkout.localAssets || [],
+			});
+			return;
+		}
+		if (currentWorkout.ownerUserId === userDetails.id) return;
+		setTimer(null);
+		setStopwatch(null);
+		setCurrentWorkout(RESET);
+	}, [
+		currentWorkout,
+		offlineSession,
+		setTimer,
+		setStopwatch,
+		userDetails.id,
+		setCurrentWorkout,
+	]);
 
 	return (
 		<>
@@ -199,7 +259,8 @@ export default function Layout() {
 							onClick={() =>
 								navigate(
 									$path("/fitness/:action", {
-										action: FitnessAction.LogWorkout,
+										action:
+											currentWorkout?.currentAction || FitnessAction.LogWorkout,
 									}),
 								)
 							}
@@ -435,6 +496,39 @@ export default function Layout() {
 						/>
 					</Flex>
 					<AppShell.Main py={{ sm: "xl" }}>
+						{currentWorkout || drafts.length > 0 ? (
+							<Alert
+								mx="md"
+								mb="md"
+								color="orange"
+								title="Fitness saved on this device"
+							>
+								<Group>
+									{currentWorkout ? (
+										<Button
+											size="xs"
+											component={Link}
+											to={$path("/fitness/:action", {
+												action: currentWorkout.currentAction,
+											})}
+										>
+											Resume {currentWorkout.name || "workout"}
+										</Button>
+									) : null}
+									{drafts.length > 0 ? (
+										<Button
+											size="xs"
+											variant="light"
+											component={Link}
+											to="/fitness/drafts"
+										>
+											{drafts.length} pending{" "}
+											{drafts.length === 1 ? "draft" : "drafts"}
+										</Button>
+									) : null}
+								</Group>
+							</Alert>
+						) : null}
 						<Box
 							mt="md"
 							pb={40}

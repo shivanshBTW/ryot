@@ -1,5 +1,6 @@
 import { useComputedColorScheme, useMantineTheme } from "@mantine/core";
 import { useForceUpdate } from "@mantine/hooks";
+import { modals } from "@mantine/modals";
 import { notifications } from "@mantine/notifications";
 import {
 	type ChangeCollectionToEntitiesInput,
@@ -27,6 +28,7 @@ import {
 	UsersListDocument,
 } from "@ryot/generated/graphql/backend/graphql";
 import { useMutation, useQuery } from "@tanstack/react-query";
+import { produce } from "immer";
 import type { FormEvent } from "react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
@@ -64,6 +66,7 @@ import {
 	useCurrentWorkoutStopwatchAtom,
 	useCurrentWorkoutTimerAtom,
 } from "~/lib/state/fitness";
+import { removeLocalFitnessAsset } from "~/lib/state/fitness-drafts";
 import type { FitnessAction } from "~/lib/types";
 import type { loader as dashboardLoader } from "~/routes/_dashboard";
 import {
@@ -124,15 +127,87 @@ export const useCurrentColorSchema = () =>
 
 export const useGetWorkoutStarter = () => {
 	const navigate = useNavigate();
-	const [_w, setCurrentWorkout] = useCurrentWorkout();
+	const userDetails = useUserDetails();
+	const { isOffline } = useOfflineStatus();
+	const deleteS3AssetMutation = useDeleteS3AssetMutation();
+	const [currentWorkout, setCurrentWorkout] = useCurrentWorkout();
 	const [_t, setTimer] = useCurrentWorkoutTimerAtom();
 	const [_s, setStopwatch] = useCurrentWorkoutStopwatchAtom();
 
 	const fn = (wkt: InProgressWorkout, action: FitnessAction) => {
-		setTimer(null);
-		setStopwatch(null);
-		setCurrentWorkout(wkt);
-		navigate($path("/fitness/:action", { action }));
+		const startWorkout = async () => {
+			if (
+				isOffline &&
+				(currentWorkout?.locallyUploadedAssetKeys || []).length > 0
+			) {
+				notifications.show({
+					color: "yellow",
+					title: "Reconnect before discarding this workout",
+					message:
+						"Some media was already uploaded during an earlier sync attempt.",
+				});
+				return;
+			}
+			try {
+				for (const key of currentWorkout?.locallyUploadedAssetKeys || []) {
+					await deleteS3AssetMutation.mutateAsync(key);
+					setCurrentWorkout((workout) =>
+						produce(workout, (draft) => {
+							if (!draft) return;
+							draft.images = draft.images.filter((asset) => asset !== key);
+							draft.videos = draft.videos.filter((asset) => asset !== key);
+							for (const exercise of draft.exercises) {
+								exercise.images = exercise.images.filter(
+									(asset) => asset !== key,
+								);
+								exercise.videos = exercise.videos.filter(
+									(asset) => asset !== key,
+								);
+							}
+							draft.locallyUploadedAssetKeys = (
+								draft.locallyUploadedAssetKeys || []
+							).filter((asset) => asset !== key);
+						}),
+					);
+				}
+				await Promise.all(
+					(currentWorkout?.localAssets || []).map((asset) =>
+						removeLocalFitnessAsset(asset.id),
+					),
+				);
+			} catch (error) {
+				notifications.show({
+					color: "red",
+					title: "Unable to discard the active workout",
+					message: error instanceof Error ? error.message : String(error),
+				});
+				return;
+			}
+			setTimer(null);
+			setStopwatch(null);
+			setCurrentWorkout({
+				...wkt,
+				ownerUserId: userDetails.id,
+				localAssets: wkt.localAssets || [],
+			});
+			navigate($path("/fitness/:action", { action }));
+		};
+		if (!currentWorkout) {
+			void startWorkout();
+			return;
+		}
+		modals.openConfirmModal({
+			title: "A workout is already in progress",
+			children: "Resume it, or discard it and start this one.",
+			labels: { confirm: "Resume", cancel: "Discard" },
+			onCancel: () => void startWorkout(),
+			onConfirm: () =>
+				navigate(
+					$path("/fitness/:action", {
+						action: currentWorkout.currentAction,
+					}),
+				),
+		});
 	};
 	return fn;
 };
