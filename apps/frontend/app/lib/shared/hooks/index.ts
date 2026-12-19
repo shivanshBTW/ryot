@@ -40,6 +40,7 @@ import { $path } from "safe-routes";
 import invariant from "tiny-invariant";
 import { match } from "ts-pattern";
 import { useInterval, useMediaQuery } from "usehooks-ts";
+import { useOfflineStatus } from "~/lib/shared/offline";
 import {
 	clientGqlService,
 	getMetadataDetailsQuery,
@@ -91,9 +92,18 @@ export const useFallbackImageUrl = (text = "No Image") => {
 
 export const useConfirmSubmit = () => {
 	const submit = useSubmit();
+	const { isOffline } = useOfflineStatus();
 	const fn = (e: FormEvent<HTMLFormElement> | HTMLFormElement | null) => {
 		if (!e) return;
 		if (e.preventDefault) e.preventDefault();
+		if (isOffline) {
+			notifications.show({
+				color: "yellow",
+				title: "You are offline",
+				message: "Changes are disabled until you reconnect.",
+			});
+			return;
+		}
 		submit(e.currentTarget || e, { navigate: false });
 	};
 	return fn;
@@ -681,6 +691,7 @@ export const useEntityAlreadyInCollections = (
 export const useS3PresignedUrls = (keys: string[] | undefined) => {
 	return useQuery({
 		enabled: !!keys && keys.length > 0,
+		meta: { offline: "exclude" },
 		queryKey: queryFactory.miscellaneous.presignedS3Urls(keys).queryKey,
 		queryFn: async () => {
 			if (!keys) return [];

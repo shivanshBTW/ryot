@@ -3,6 +3,7 @@ import {
 	mergeQueryKeys,
 } from "@lukemorales/query-key-factory";
 import {
+	CollectionContentsDocument,
 	type CollectionContentsInput,
 	type CollectionRecommendationsInput,
 	type EntityLot,
@@ -34,13 +35,28 @@ import { QueryClient, queryOptions, skipToken } from "@tanstack/react-query";
 import { GraphQLClient } from "graphql-request";
 import { applicationBaseUrl } from "./constants";
 import { getMetadataDetails } from "./media-utils";
+import { assertOnlineWrite } from "./offline";
 
 export const queryClient = new QueryClient({
-	defaultOptions: { queries: { placeholderData: (prev: unknown) => prev } },
+	defaultOptions: {
+		mutations: { networkMode: "always" },
+		queries: {
+			gcTime: Number.POSITIVE_INFINITY,
+			placeholderData: (prev: unknown) => prev,
+		},
+	},
 });
 
 export const clientGqlService = new GraphQLClient(
 	`${applicationBaseUrl}/api/graphql`,
+	{
+		requestMiddleware: (request) => {
+			if (typeof request.body !== "string") return request;
+			const body = JSON.parse(request.body) as { query?: string };
+			if (body.query?.trimStart().startsWith("mutation")) assertOnlineWrite();
+			return request;
+		},
+	},
 );
 
 const calendarQueryKeys = createQueryKeys("calendar", {
@@ -191,6 +207,15 @@ export const getMetadataDetailsQuery = (metadataId?: string) =>
 	queryOptions({
 		queryKey: queryFactory.media.metadataDetails(metadataId).queryKey,
 		queryFn: metadataId ? () => getMetadataDetails(metadataId) : skipToken,
+	});
+
+export const getCollectionContentsQuery = (input: CollectionContentsInput) =>
+	queryOptions({
+		queryKey: queryFactory.collections.collectionContents(input).queryKey,
+		queryFn: () =>
+			clientGqlService
+				.request(CollectionContentsDocument, { input })
+				.then((data) => data.collectionContents),
 	});
 
 export const getUserMetadataDetailsQuery = (metadataId?: string) =>

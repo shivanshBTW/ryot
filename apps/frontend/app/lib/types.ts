@@ -59,9 +59,11 @@ export type AppServiceWorkerNotificationData = {
 	link?: string;
 };
 
-export type AppServiceWorkerMessageData = {
-	event: "remove-timer-completed-notification";
-};
+export type AppServiceWorkerMessageData =
+	| { event: "clear-offline-data" }
+	| { event: "cache-offline-route"; url: string }
+	| { event: "remove-timer-completed-notification" }
+	| { event: "activate-offline-session"; namespace: string; url: string };
 
 export interface SendNotificationProps {
 	body: string;

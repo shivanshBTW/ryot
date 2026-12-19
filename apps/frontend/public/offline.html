@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+	<head>
+		<meta charset="utf-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1" />
+		<meta name="theme-color" content="#fd7e14" />
+		<title>Ryot is offline</title>
+		<style>
+			body {
+				align-items: center;
+				background: #1a1b1e;
+				color: #f8f9fa;
+				display: flex;
+				font-family: system-ui, sans-serif;
+				justify-content: center;
+				margin: 0;
+				min-height: 100vh;
+			}
+			main {
+				max-width: 32rem;
+				padding: 2rem;
+				text-align: center;
+			}
+			button {
+				background: #fd7e14;
+				border: 0;
+				border-radius: 0.5rem;
+				color: #111;
+				cursor: pointer;
+				font: inherit;
+				font-weight: 600;
+				padding: 0.75rem 1rem;
+			}
+		</style>
+	</head>
+	<body>
+		<main>
+			<h1>This page is not available offline</h1>
+			<p>Reconnect to load it, or return to an area you previously visited.</p>
+			<button type="button" onclick="history.back()">Go back</button>
+		</main>
+	</body>
+</html>

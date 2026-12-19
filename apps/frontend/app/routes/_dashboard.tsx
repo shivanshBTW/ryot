@@ -65,6 +65,11 @@ import {
 	useUserDetails,
 	useUserPreferences,
 } from "~/lib/shared/hooks";
+import {
+	clearOfflineData,
+	useActivateOfflineSession,
+	useCacheCurrentOfflineRoute,
+} from "~/lib/shared/offline";
 import { forcedDashboardPath } from "~/lib/shared/ui-utils";
 import { useOpenedSidebarLinks } from "~/lib/state/general";
 import {
@@ -125,6 +130,8 @@ export default function Layout() {
 	const [parent] = useAutoAnimate();
 	const submit = useConfirmSubmit();
 	const userDetails = useUserDetails();
+	useActivateOfflineSession(userDetails.id);
+	useCacheCurrentOfflineRoute();
 	const revalidator = useRevalidator();
 	const userPreferences = useUserPreferences();
 	const loaderData = useLoaderData<typeof loader>();
@@ -389,6 +396,7 @@ export default function Layout() {
 							component={Link}
 							className={classes.oldLink}
 							to={$path("/api/logout")}
+							onClick={() => void clearOfflineData()}
 						>
 							<Group>
 								<IconLogout size={19.2} />

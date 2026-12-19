@@ -1,5 +1,4 @@
-out
-target
-node_modules
-.turbo
+.env
+.env.*
 **/.env
+**/.env.*
