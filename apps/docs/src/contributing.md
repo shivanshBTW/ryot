@@ -11,7 +11,6 @@
 
   ```bash title=".env"
   APP_VERSION=v10.0.2
-  UNKEY_ROOT_KEY=dummy-root-key
   DATABASE_URL=postgres://postgres:postgres@localhost:5432/postgres
   ```
 
@@ -28,5 +27,5 @@
 In development, both servers are started independently running on `:3000` and `:5000`
 respectively and reverse proxied at `:8000`.
 
-If you want to work on exporting, then you need to also have [Minio](https://min.io/)
+If you want to work on exporting, then you need to also have [RustFS](https://rustfs.com/)
 installed and running on `localhost:9000`.

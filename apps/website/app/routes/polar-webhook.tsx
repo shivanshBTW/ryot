@@ -1,112 +1,10 @@
-import { validateEvent } from "@polar-sh/sdk/webhooks";
+import { webhooks } from "@polar-sh/sdk/2026-04";
 import { data } from "react-router";
-import { match } from "ts-pattern";
-import type { TPlanTypes, TProductTypes } from "~/drizzle/schema.server";
-import {
-	revokeCancellation,
-	revokePurchaseInProgress,
-} from "~/lib/caches.server";
-import { getPolarProducts, getPolarWebhookSecret } from "~/lib/config.server";
-import {
-	findCustomerById,
-	findCustomerByPolarId,
-	findCustomerWithFallback,
-} from "~/lib/customer-lookup.server";
-import {
-	handlePurchaseOrRenewal,
-	revokePurchase,
-} from "~/lib/provisioning.server";
+import { processPaymentEvent } from "~/lib/billing.server";
+import { getPolarWebhookSecret } from "~/lib/config.server";
 import type { Route } from "./+types/polar-webhook";
 
-async function findCustomer(
-	polarCustomerId: string | undefined,
-	externalCustomerId: string | undefined,
-) {
-	return findCustomerWithFallback(
-		polarCustomerId,
-		findCustomerByPolarId,
-		externalCustomerId,
-		findCustomerById,
-	);
-}
-
-function findPlanAndProductType(
-	productId: string,
-): { planType: TPlanTypes; productType: TProductTypes } | null {
-	const products = getPolarProducts();
-
-	for (const product of products) {
-		const matchingPrice = product.prices.find((p) => p.productId === productId);
-		if (matchingPrice)
-			return { productType: product.type, planType: matchingPrice.name };
-	}
-
-	return null;
-}
-
-async function handleOrderPaid(
-	event: ReturnType<typeof validateEvent>,
-): Promise<{ error?: string; message?: string }> {
-	if (event.type !== "order.paid") return { error: "Invalid event type" };
-
-	const { data: order } = event;
-	const polarCustomerId = order.customer.id;
-	const externalCustomerId = order.customer.externalId || undefined;
-
-	console.log("Received order.paid event", {
-		polarCustomerId,
-		externalCustomerId,
-	});
-
-	const customer = await findCustomer(polarCustomerId, externalCustomerId);
-	if (!customer)
-		return {
-			error: `No customer found for Polar customer ID: ${polarCustomerId}`,
-		};
-
-	const productId = order.productId;
-	if (!productId) return { error: "Product ID not found in order" };
-
-	const planAndProduct = findPlanAndProductType(productId);
-	if (!planAndProduct)
-		return { error: `No matching product found for product ID: ${productId}` };
-
-	const { planType, productType } = planAndProduct;
-
-	await handlePurchaseOrRenewal(
-		customer,
-		planType,
-		productType,
-		polarCustomerId,
-	);
-	revokePurchaseInProgress(customer.id);
-
-	return { message: "Order processed successfully" };
-}
-
-async function handleSubscriptionRevoked(
-	event: ReturnType<typeof validateEvent>,
-): Promise<{ error?: string; message?: string }> {
-	if (event.type !== "subscription.revoked")
-		return { error: "Invalid event type" };
-
-	const { data: subscription } = event;
-	const polarCustomerId = subscription.customer.id;
-	const externalCustomerId = subscription.customer.externalId || undefined;
-
-	console.log("Received subscription.revoked event", {
-		polarCustomerId,
-		externalCustomerId,
-	});
-
-	const customer = await findCustomer(polarCustomerId, externalCustomerId);
-	if (!customer) return { error: "No customer found" };
-
-	await revokePurchase(customer);
-	revokeCancellation(customer.id);
-
-	return { message: "Subscription revoked successfully" };
-}
+type PolarWebhookEvent = Awaited<ReturnType<typeof webhooks.validateEvent>>;
 
 export const action = async ({ request }: Route.ActionArgs) => {
 	const body = await request.text();
@@ -116,22 +14,72 @@ export const action = async ({ request }: Route.ActionArgs) => {
 		headers[key] = value;
 	});
 
-	let event: ReturnType<typeof validateEvent>;
+	let event: PolarWebhookEvent;
 	try {
-		event = validateEvent(body, headers, webhookSecret);
+		event = await webhooks.validateEvent(body, headers, webhookSecret);
 	} catch (error) {
-		console.error("Webhook validation failed:", error);
-		return data({ error: "Invalid webhook signature" }, { status: 401 });
+		console.error("Polar webhook validation failed:", error);
+		const isInvalidSignature =
+			error instanceof webhooks.PolarWebhookVerificationError;
+		return data(
+			{
+				error: isInvalidSignature
+					? "Invalid webhook signature"
+					: "Invalid webhook payload",
+			},
+			{ status: isInvalidSignature ? 401 : 400 },
+		);
 	}
 
-	console.log("Received Polar webhook event:", { type: event.type });
-
-	const result = await match(event.type)
-		.with("order.paid", () => handleOrderPaid(event))
-		.with("subscription.revoked", () => handleSubscriptionRevoked(event))
-		.otherwise(() => ({ message: "Webhook event not handled" }));
-
-	console.log("Webhook handling result:", result);
-
-	return data(result);
+	const id = request.headers.get("webhook-id");
+	if (!id) return data({ error: "Missing webhook ID" }, { status: 400 });
+	if (
+		event.type !== "order.paid" &&
+		event.type !== "subscription.revoked" &&
+		event.type !== "subscription.canceled" &&
+		event.type !== "subscription.updated" &&
+		event.type !== "subscription.active" &&
+		event.type !== "subscription.uncanceled"
+	)
+		return data({ ignored: true });
+	try {
+		const customer = event.data.customer;
+		if (!customer.id || !event.data.id)
+			return data({ error: "Missing reference" }, { status: 400 });
+		const identity = {
+			id,
+			provider: "polar" as const,
+			providerCustomerId: customer.id,
+			websiteCustomerId: customer.external_id ?? undefined,
+		};
+		if (event.type === "order.paid") {
+			if (!event.data.product_id)
+				return data({ error: "Missing product" }, { status: 400 });
+			await processPaymentEvent({
+				...identity,
+				orderId: event.data.id,
+				checkoutId: event.data.checkout_id ?? undefined,
+				productId: event.data.product_id,
+				subscriptionId: event.data.subscription_id ?? undefined,
+				priceId: event.data.items[0]?.product_price_id ?? undefined,
+			});
+		} else {
+			const subscription = event.data;
+			await processPaymentEvent({
+				...identity,
+				subscriptionId: subscription.id,
+				revokedAt:
+					event.type === "subscription.revoked" &&
+					subscription.customer_id === customer.id &&
+					(subscription.status === "canceled" ||
+						subscription.status === "unpaid")
+						? (subscription.modified_at ?? subscription.ended_at ?? undefined)
+						: undefined,
+			});
+		}
+	} catch (error) {
+		console.error("Polar webhook needs retry", id, error);
+		return data({ error: "Billing event failed" }, { status: 503 });
+	}
+	return data({ success: true });
 };

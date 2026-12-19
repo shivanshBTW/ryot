@@ -43,6 +43,7 @@ pub struct RegisterUserInput {
     #[graphql(skip)]
     pub user_id: Option<String>,
     /// If registration is disabled, this can be used to override it.
+    #[graphql(secret)]
     pub admin_access_token: Option<String>,
 }
 
@@ -93,17 +94,33 @@ pub struct ApiKeyResponse {
     pub api_key: String,
 }
 
+#[derive(Debug, SimpleObject)]
+pub struct TwoFactorLoginChallenge {
+    #[graphql(secret)]
+    pub challenge_token: String,
+}
+
 #[derive(Union)]
 pub enum LoginResult {
     Error(LoginError),
     Ok(ApiKeyResponse),
-    TwoFactorRequired(StringIdObject),
+    TwoFactorRequired(TwoFactorLoginChallenge),
 }
 
 #[derive(Debug, Serialize, Deserialize, SimpleObject, Clone, Default)]
-pub struct OidcTokenOutput {
-    pub email: String,
-    pub subject: String,
+pub struct OidcAuthorizationResponse {
+    pub authorization_url: String,
+    #[graphql(secret)]
+    pub browser_token: String,
+}
+
+#[derive(Debug, InputObject)]
+pub struct CompleteOidcLoginInput {
+    pub state: String,
+    #[graphql(secret)]
+    pub code: String,
+    #[graphql(secret)]
+    pub browser_token: String,
 }
 
 #[derive(Debug, Default, Serialize, Deserialize, InputObject, Clone)]
@@ -168,9 +185,11 @@ pub enum UserTwoFactorVerifyMethod {
 
 #[derive(Debug, InputObject, Serialize, Deserialize, Clone)]
 pub struct UserTwoFactorVerifyInput {
+    #[graphql(secret)]
     pub code: String,
-    pub user_id: String,
     pub method: UserTwoFactorVerifyMethod,
+    #[graphql(secret)]
+    pub challenge_token: String,
 }
 
 #[derive(Debug, SimpleObject)]
@@ -182,6 +201,8 @@ pub struct UserTwoFactorBackupCodesResponse {
 pub enum VerifyTwoFactorErrorVariant {
     Invalid,
     RateLimited,
+    SessionExpired,
+    AccountDisabled,
 }
 
 #[derive(Debug, SimpleObject)]
@@ -199,6 +220,7 @@ pub enum VerifyTwoFactorResult {
 pub struct GetPasswordChangeSessionInput {
     pub user_id: String,
     /// If user details are not present in the request, this can be used to override it
+    #[graphql(secret)]
     pub admin_access_token: Option<String>,
 }
 
